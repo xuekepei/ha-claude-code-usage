@@ -1,7 +1,8 @@
 """Claude Code 用量：各电脑通过 webhook 推送按小时的 token 数，这里导入长期统计、算全部电脑的合计、维护仪表盘。
 
-webhook 只接受 usage.PAYLOAD 定义的格式，只会写 claude_code / claude_code_total 两个来源的统计，
-所以地址泄漏的后果仅限于被写入假用量；需要时在集成的「重新配置」里换一个地址。
+webhook 只接受 usage.PAYLOAD 定义的格式，只会写 claude_code / claude_code_model / claude_code_total 三个来源的统计，
+所以地址泄漏只影响这里的用量数据：会被写入假用量，知道设备 id 的话还能覆盖或删掉那台电脑的统计；
+需要时在集成的「重新配置」里换一个地址。
 """
 
 from __future__ import annotations
@@ -91,6 +92,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ClaudeCodeConfigEntry) 
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    # 删除集成时只清掉它自己的记录和仪表盘配置，长期统计保留
-    await Store(hass, 1, DOMAIN).async_remove()
+    # 删除集成时只清掉仪表盘配置。长期统计保留，设备记录也要留着：
+    # 重新添加后，已经停用的电脑不会再推送，它用过哪些模型只能从这份记录里知道
     await Store(hass, 1, f"lovelace.{DASHBOARD_STORAGE_ID}").async_remove()
