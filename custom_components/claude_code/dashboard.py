@@ -23,6 +23,7 @@ from .const import (
     KINDS,
     LABELS,
     MODEL_KINDS,
+    SUM_KIND,
     TITLE,
     TOTAL_NAME,
     TOTAL_SOURCE,
@@ -142,19 +143,38 @@ def _build(ids: list[str]) -> dict[str, Any]:
         for group, charts in groups
         for title, period, days in (("按天（近 30 天）", "day", 30), ("按周（近半年）", "week", 182))
     ]
-    if detailed:
+    # 最上面是今天、本周、本月、上月的数字，每个时段一列：费用在上，token 总数在下
+    # token 总数由各电脑的四类 token 算出，升级后要等第一次推送才生成，而仪表盘在重启时就重建了，
+    # 所以有 token 数据就放，最多一小时后有数字
+    shown = [
+        (kind, label, icon, unit)
+        for kind, label, icon, unit, ok in (
+            ("cost", "费用 (USD)", "mdi:currency-usd", None, detailed),
+            # 写成 M tokens 时，手机上四位数的月用量会被截断
+            (SUM_KIND, "token", "mdi:counter", "M", f"{TOTAL_SOURCE}:input" in ids),
+        )
+        if ok
+    ]
+    if shown:
         overview.insert(0, {
             "type": "grid",
             "column_span": 2,
-            "cards": [{"type": "heading", "heading": f"{TOTAL_NAME} · 折合费用（美元，按 API 官方价）"}] + [
+            "cards": [{"type": "heading", "heading": f"{TOTAL_NAME} · 本期用量"}] + [
                 {
-                    "type": "statistic",
-                    "entity": f"{TOTAL_SOURCE}:cost",
-                    "name": name,
-                    "icon": "mdi:currency-usd",
-                    "stat_type": "change",
-                    "period": {"calendar": {"period": period, "offset": offset}},
+                    "type": "vertical-stack",
                     "grid_options": {"columns": 6},
+                    "cards": [
+                        {
+                            "type": "statistic",
+                            "entity": f"{TOTAL_SOURCE}:{kind}",
+                            "name": f"{name} · {label}",
+                            "icon": icon,
+                            "stat_type": "change",
+                            "period": {"calendar": {"period": period, "offset": offset}},
+                            **({"unit": unit} if unit else {}),
+                        }
+                        for kind, label, icon, unit in shown
+                    ],
                 }
                 for name, period, offset in (("今天", "day", 0), ("本周", "week", 0), ("本月", "month", 0), ("上月", "month", -1))
             ],

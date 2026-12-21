@@ -27,6 +27,8 @@ UNITS |= {
     "write_1h": (1e6, "M tokens", "百万"),
     "tokens": (1e6, "M tokens", "百万"),
 }
+# 全部电脑四类 token 相加，单独一条合计，不分电脑：claude_code_total:tokens
+SUM_KIND = "tokens"
 # 每台电脑一组 claude_code:<类型>_<设备 id>；合计用单独的来源，各电脑的统计列表里就不会混进它
 TOTAL_SOURCE = "claude_code_total"
 TOTAL_NAME = "全部电脑"
@@ -42,7 +44,7 @@ DASHBOARD_ICON = "mdi:robot-outline"
 # 设置里没有 claude-code 仪表盘时，集成自己提供一个，配置存在 .storage/lovelace.<这个 id>
 DASHBOARD_STORAGE_ID = "claude_code_usage"
 # 改了仪表盘布局就加一，下次推送时会把旧布局换掉
-DASHBOARD_VERSION = 6
+DASHBOARD_VERSION = 7
 DASHBOARD_VERSION_KEY = "cc_usage_version"
 # 历史页的日期选择器和图表靠这个 key 联动，不用默认 key，免得和能源面板的日期互相影响
 DATE_COLLECTION = "energy_claude_code"

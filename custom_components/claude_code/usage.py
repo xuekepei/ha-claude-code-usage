@@ -37,6 +37,7 @@ from .const import (
     MODEL_KINDS,
     MODEL_SOURCE,
     TOTAL_NAME,
+    SUM_KIND,
     TOTAL_SOURCE,
     UNITS,
 )
@@ -321,14 +322,22 @@ async def _async_update_totals(hass: HomeAssistant, runtime: Runtime, start: dat
     listed = {s["statistic_id"] for s in await async_list_statistic_ids(hass, statistic_type="sum")}
     retired = _retired_ids(runtime)
     devices = runtime.data.get("devices", {})
-    # 合计的统计 id → (显示名, 类型, 各电脑的统计 id)
-    groups: dict[str, tuple[str, str, list[str]]] = {}
+    # 合计的统计 id → (显示名, 类型, {各电脑的统计 id: 换算到合计单位的倍数})
+    groups: dict[str, tuple[str, str, dict[str, float]]] = {}
     for kind in KINDS + DETAIL_KINDS:
-        members = [i for i in listed if i.startswith(f"{DOMAIN}:{kind}_") and i not in retired]
+        members = {i: 1.0 for i in listed if i.startswith(f"{DOMAIN}:{kind}_") and i not in retired}
         groups[f"{TOTAL_SOURCE}:{kind}"] = (f"{TOTAL_NAME} {LABELS[kind]}", kind, members)
+    # 四类单位不同（输入是千），先换算成合计的单位再相加
+    groups[f"{TOTAL_SOURCE}:{SUM_KIND}"] = (
+        f"{TOTAL_NAME} {LABELS[SUM_KIND]}",
+        SUM_KIND,
+        {i: UNITS[kind][0] / UNITS[SUM_KIND][0] for kind in KINDS for i in groups[f"{TOTAL_SOURCE}:{kind}"][2]},
+    )
     for model, priced in _models(runtime).items():
         for kind in MODEL_KINDS:
-            members = [_model_statistic_id(kind, model, d) for d, info in devices.items() if model in info.get("models", {})]
+            members = {
+                _model_statistic_id(kind, model, d): 1.0 for d, info in devices.items() if model in info.get("models", {})
+            }
             groups[f"{TOTAL_SOURCE}:{kind}_{model}"] = (_model_name(model, priced), kind, members)
     groups = {i: group for i, group in groups.items() if group[2]}
     hosts = {i for _, _, members in groups.values() for i in members}
@@ -351,7 +360,7 @@ async def _async_update_totals(hass: HomeAssistant, runtime: Runtime, start: dat
     series = {}
     for total_id, (name, kind, members) in groups.items():
         totals = [0.0] * len(times)
-        for statistic_id in members:
+        for statistic_id, scale in members.items():
             rows = [r for r in during.get(statistic_id, []) if r.get("sum") is not None]
             # 缺行的小时（比如电脑关机时）累计值沿用前一行的：第一行之前的由它的累计减去增量得到（还没开始用就是 0）；
             # 一条都没有，说明这段时间里没用过，沿用它最后的累计值
@@ -362,7 +371,7 @@ async def _async_update_totals(hass: HomeAssistant, runtime: Runtime, start: dat
             by_hour = {r["start"]: r["sum"] for r in rows}
             for j, t in enumerate(times):
                 last = by_hour.get(t.timestamp(), last)
-                totals[j] += last
+                totals[j] += last * scale
         series[total_id] = _Series(name, kind, list(zip(times, totals, strict=True)))
     await _async_write(hass, series, start, end)
 
